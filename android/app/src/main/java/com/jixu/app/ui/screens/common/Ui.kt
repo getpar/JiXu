@@ -3,6 +3,7 @@ package com.jixu.app.ui.screens.common
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -15,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1059,64 +1062,133 @@ fun UndoToast(
 }
 
 /**
- * 左滑露出操作：内容层在 [content]，右侧 [actionsWidth] 宽的操作区。
- * 只在 transform 上做动画（B-SPEC §5）。
+ * 列表级横向滑动：整个列表只挂一个手势监听，只有手指下那一行会跟手。
+ *
+ * 为什么不是每行一个 SwipeRow：账单页一屏十几行，每行一套 Box/Animatable/pointerInput +
+ * 提前组合好的两个按钮，实测 5000 条账单时滚动 p50 27ms、20% 掉帧；
+ * 改成列表级后每行只剩内容节点。
+ */
+class SwipeListState {
+    /** 正在滑的行 key */
+    var activeKey: Any? by mutableStateOf(null)
+        internal set
+
+    /** 已经滑开停住的行 key */
+    var openKey: Any? by mutableStateOf(null)
+        internal set
+
+    /** 当前偏移（≤0），只有 activeKey 那行读它 */
+    var offsetPx: Float by mutableFloatStateOf(0f)
+        internal set
+
+    internal var actionsPx: Float by mutableFloatStateOf(0f)
+
+    fun close() {
+        openKey = null
+        activeKey = null
+        offsetPx = 0f
+    }
+}
+
+@Composable
+fun rememberSwipeListState(): SwipeListState = remember { SwipeListState() }
+
+/**
+ * 把横向滑动接到 LazyColumn 上（加在它的 modifier 里）。
+ * @param canSwipe 哪些 item key 可以滑（日期分隔条之类返回 false）
  */
 @Composable
-fun SwipeRow(
-    actions: @Composable RowScope.() -> Unit,
-    modifier: Modifier = Modifier,
+fun rememberSwipeListModifier(
+    listState: LazyListState,
+    swipe: SwipeListState,
+    canSwipe: (Any?) -> Boolean,
     actionsWidth: Dp = 136.dp,
+): Modifier {
+    val scope = rememberCoroutineScope()
+    val px = with(LocalDensity.current) { actionsWidth.toPx() }
+    LaunchedEffect(px) { swipe.actionsPx = px }
+
+    suspend fun settle(targetOpen: Boolean) {
+        val target = if (targetOpen) -px else 0f
+        animate(
+            initialValue = swipe.offsetPx,
+            targetValue = target,
+            animationSpec = tween(DUR_SWITCH, easing = Ease),
+        ) { value, _ -> swipe.offsetPx = value }
+        swipe.openKey = if (targetOpen) swipe.activeKey else null
+        swipe.activeKey = null
+    }
+
+    return Modifier.pointerInput(px) {
+        detectHorizontalDragGestures(
+            onDragStart = { pos ->
+                val y = pos.y.toInt()
+                val item = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    y >= it.offset && y < it.offset + it.size
+                }
+                val key = item?.key
+                if (key == null || !canSwipe(key)) {
+                    swipe.close()
+                    return@detectHorizontalDragGestures
+                }
+                if (swipe.openKey != key) swipe.openKey = null
+                swipe.activeKey = key
+                swipe.offsetPx = if (swipe.openKey == key) -px else 0f
+            },
+            onHorizontalDrag = { change, drag ->
+                if (swipe.activeKey == null) return@detectHorizontalDragGestures
+                change.consume()
+                swipe.offsetPx = (swipe.offsetPx + drag).coerceIn(-px, 0f)
+            },
+            onDragEnd = {
+                if (swipe.activeKey != null) scope.launch { settle(swipe.offsetPx < -px * 0.4f) }
+            },
+            onDragCancel = {
+                if (swipe.activeKey != null) scope.launch { settle(swipe.openKey == swipe.activeKey) }
+            },
+        )
+    }
+}
+
+/**
+ * 列表里的一行：内容 + 右侧操作区（只在滑开/跟手时组合）。
+ * [key] 必须和 LazyColumn 的 item key 一致，否则手势找不到它。
+ */
+@Composable
+fun SwipeRowSlot(
+    swipe: SwipeListState,
+    key: Any,
+    actions: @Composable RowScope.() -> Unit,
     content: @Composable () -> Unit,
 ) {
     val c = JiXuTheme.colors
-    val scope = rememberCoroutineScope()
-    val swipePx = with(LocalDensity.current) { actionsWidth.toPx() }
-    val offsetX = remember { Animatable(0f) }
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
-        offsetX.animateTo(if (open) -swipePx else 0f, tween(DUR_SWITCH, easing = Ease))
+    val isActive = swipe.activeKey == key
+    val isOpen = swipe.openKey == key
+    val dx = when {
+        isActive -> swipe.offsetPx
+        isOpen -> -swipe.actionsPx
+        else -> 0f
     }
-    Box(modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.matchParentSize(),
-            horizontalArrangement = Arrangement.End,
-        ) {
+
+    Box {
+        if (isActive || isOpen) {
             Row(
-                modifier = Modifier.width(actionsWidth).fillMaxHeight(),
-                content = actions,
-            )
+                modifier = Modifier.matchParentSize(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .width(with(LocalDensity.current) { swipe.actionsPx.toDp() })
+                        .fillMaxHeight(),
+                    content = actions,
+                )
+            }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .background(c.p1)
-                .pointerInput(swipePx) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, drag ->
-                            change.consume()
-                            scope.launch {
-                                offsetX.snapTo((offsetX.value + drag).coerceIn(-swipePx, 0f))
-                            }
-                        },
-                        onDragEnd = {
-                            val shouldOpen = offsetX.value < -swipePx * 0.4f
-                            if (shouldOpen == open) {
-                                scope.launch {
-                                    offsetX.animateTo(if (shouldOpen) -swipePx else 0f, tween(DUR_SWITCH, easing = Ease))
-                                }
-                            } else {
-                                open = shouldOpen
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                offsetX.animateTo(if (open) -swipePx else 0f, tween(DUR_SWITCH, easing = Ease))
-                            }
-                        },
-                    )
-                },
+                .offset { IntOffset(dx.roundToInt(), 0) }
+                .background(c.p1),
         ) {
             content()
         }

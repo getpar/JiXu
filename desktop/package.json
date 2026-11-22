@@ -1,6 +1,6 @@
 {
   "name": "daily-notes",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "计序 — 个人记账桌面应用",
   "main": "./out/main/index.js",
   "scripts": {

@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.jixu.app.AppContainer
 import com.jixu.app.core.formatMoney
 import com.jixu.app.core.jsRound
@@ -109,7 +112,14 @@ fun StatsScreen(
     var level by rememberSaveable { mutableStateOf("cat") }
     var ringSel by remember { mutableIntStateOf(0) }
 
-    val ui = remember(records, month, type, level) { computeStats(records, month, type, level) }
+    // 统计口径和旧版一致，但计算量随记录数线性增长（还带 6 个月对比）：
+    // 放到 Default 线程算，主线程只负责画；切月份/收支/层级不会卡一下
+    val ui by produceState(
+        initialValue = StatsUi(),
+        records, month, type, level,
+    ) {
+        value = withContext(Dispatchers.Default) { computeStats(records, month, type, level) }
+    }
     val monthLabel = if (month == currentMonth()) "本月" else "${YearMonth.parse(month).monthValue}月"
 
     val maxMonth = ui.months.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
@@ -797,13 +807,17 @@ private fun computeStats(
     }
     val trend = dailyCents.map { DailyTotal(it.key, it.value / 100) }.sortedBy { it.date }
 
+    // 六月对比：原来每个月都全表扫一遍（6 次），改成一次遍历
     val end = YearMonth.parse(month)
-    val months = (5 downTo 0).map { offset ->
-        val key = end.minusMonths(offset.toLong()).toString()
-        key to sumAmounts(
-            records.filter { it.date.startsWith(key) && it.type == type }.map { it.amount }.toDoubleArray(),
-        )
+    val monthKeys = (5 downTo 0).map { offset -> end.minusMonths(offset.toLong()).toString() }
+    val monthCents = DoubleArray(monthKeys.size)
+    for (r in records) {
+        if (r.type != type || !r.amount.isFinite()) continue
+        val prefix = r.date.take(7)
+        val idx = monthKeys.indexOf(prefix)
+        if (idx >= 0) monthCents[idx] += jsRound(r.amount * 100)
     }
+    val months = monthKeys.mapIndexed { i, key -> key to monthCents[i] / 100 }
 
     val incomeTotal = sumAmounts(
         monthRecords.filter { it.type == "income" }.map { it.amount }.toDoubleArray(),
