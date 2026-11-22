@@ -1,6 +1,7 @@
 package com.jixu.app
 
 import android.app.Application
+import com.jixu.app.notify.PayNotifier
 import com.jixu.app.notify.ReminderNotifier
 import kotlinx.coroutines.launch
 
@@ -17,6 +18,7 @@ class JiXuApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         ReminderNotifier.ensureChannel(this)
+        PayNotifier.ensureChannel(this)
         container.scope.launch {
             // 先按本机待办排上，再同步；同步拉到待办时 Repository 会自动重排
             runCatching { container.reminders.rescheduleAll() }

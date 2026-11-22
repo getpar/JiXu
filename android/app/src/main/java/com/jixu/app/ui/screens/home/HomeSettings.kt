@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jixu.app.AppContainer
 import com.jixu.app.core.formatOwnerId
+import com.jixu.app.notify.PayAutoBook
 import com.jixu.app.ui.screens.common.BConfirm
 import com.jixu.app.ui.screens.common.BDialog
 import com.jixu.app.ui.screens.common.HLine
@@ -41,8 +42,10 @@ internal fun HomeSystemGroup(
     themePref: String,
     dark: Boolean,
     cloudBound: Boolean,
+    autoBookSummary: String,
     onOpenTheme: () -> Unit,
     onOpenCloud: () -> Unit,
+    onOpenAutoBook: () -> Unit,
     onClearData: () -> Unit,
 ) {
     // ===== 系统组：外观 / 云同步 / 清除数据 =====
@@ -55,6 +58,8 @@ internal fun HomeSystemGroup(
         SystemRow("外观", prefLabel + if (themePref == "system" && dark) "（当前深色）" else "", onClick = onOpenTheme)
         HLine(Modifier.padding(horizontal = 16.dp))
         SystemRow("云同步", if (cloudBound) "已绑定" else "未绑定", onClick = onOpenCloud)
+        HLine(Modifier.padding(horizontal = 16.dp))
+        SystemRow("自动记账", autoBookSummary, onClick = onOpenAutoBook)
         HLine(Modifier.padding(horizontal = 16.dp))
         SystemRow("清除所有数据", "本机账单、待办、照片与预算", onClick = onClearData)
     }
@@ -212,6 +217,25 @@ internal fun HomeDebugPanel(container: AppContainer) {
                     context.showToast("已清空调试数据")
                 }
             }, danger = true)
+        }
+    }
+
+    // 自动记账端到端：不经过通知，直接喂一笔假支付（解析 → 卡片 → 入账）
+    Panel {
+        MicroLabel("自动记账 · 模拟一笔支付", color = c.amb)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "要先把设置里的「自动记账」打开；卡片 1 秒后自动入账",
+            style = TextStyle(fontFamily = SansFamily, fontSize = 11.sp, color = c.dim),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniButton("超市 107.99", onClick = {
+                PayAutoBook.simulate(context, "杭州富阳一生二生鲜超市", 107.99)
+            })
+            MiniButton("星巴克 32.00", onClick = {
+                PayAutoBook.simulate(context, "星巴克咖啡", 32.0)
+            })
         }
     }
 }

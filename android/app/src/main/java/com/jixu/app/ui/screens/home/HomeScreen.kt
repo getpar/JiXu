@@ -29,6 +29,8 @@ import com.jixu.app.core.sanitizeAmountInput
 import com.jixu.app.core.sumAmounts
 import com.jixu.app.data.DueSummary
 import com.jixu.app.data.PrefsKeys
+import com.jixu.app.notify.PayNotifier
+import com.jixu.app.notify.PayPrefs
 import com.jixu.app.ui.screens.cloud.CloudSyncDialog
 import com.jixu.app.ui.screens.common.PhotoPreviewDialog
 import com.jixu.app.ui.screens.common.currentMonth
@@ -78,7 +80,20 @@ fun HomeScreen(
     var showTheme by remember { mutableStateOf(false) }
     var showCloud by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
+    var showAutoBook by remember { mutableStateOf(false) }
+    var autoBook by remember { mutableStateOf(AutoBookState(false, false, false)) }
+    var autoBookLogs by remember { mutableStateOf(emptyList<String>()) }
     var photoPreview by remember { mutableStateOf<String?>(null) }
+
+    /** 自动记账三个开关状态都读系统设置，从授权页回来必须重读 */
+    fun refreshAutoBook() {
+        autoBook = AutoBookState(
+            enabled = PayPrefs.enabled(context),
+            access = PayPrefs.notificationAccess(context),
+            overlay = PayPrefs.overlayAccess(context),
+        )
+        autoBookLogs = PayPrefs.logs(context)
+    }
 
     // 编译期常量：release 包里 R8 直接裁掉整个调试入口
     val debuggable = BuildConfig.DEBUG
@@ -114,6 +129,7 @@ fun HomeScreen(
 
     /** 进页（§8.1-9）：先同步，结束后再执行到期周期账单；再刷新待办角标与每日提醒 */
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refreshAutoBook()
         scope.launch {
             runCatching { container.syncManager.syncNow(false) }
             val executed = runCatching { repo.checkAndExecuteDueBills() }.getOrDefault(emptyList())
@@ -271,8 +287,13 @@ fun HomeScreen(
             themePref = themePref,
             dark = dark,
             cloudBound = cloudBound,
+            autoBookSummary = autoBook.summary,
             onOpenTheme = { showTheme = true },
             onOpenCloud = { showCloud = true },
+            onOpenAutoBook = {
+                refreshAutoBook()
+                showAutoBook = true
+            },
             onClearData = { showClear = true },
         )
 
@@ -335,6 +356,24 @@ fun HomeScreen(
                 }
             },
             onDismiss = { showClear = false },
+        )
+    }
+
+    // ===== 自动记账 =====
+    if (showAutoBook) {
+        AutoBookDialog(
+            state = autoBook,
+            logs = autoBookLogs,
+            onToggle = { on ->
+                PayPrefs.setEnabled(context, on)
+                if (on) PayNotifier.ensureChannel(context)
+                refreshAutoBook()
+            },
+            onClearLogs = {
+                PayPrefs.clearLogs(context)
+                refreshAutoBook()
+            },
+            onDismiss = { showAutoBook = false },
         )
     }
 

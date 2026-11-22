@@ -53,6 +53,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // debug 也用发布签名：能直接覆盖手机上已装的 release 包做验证，
+            // 不必卸载重装（本机账单/同步码都在 data 目录里，卸载就没了）。
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
+        }
         release {
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
             isMinifyEnabled = true
