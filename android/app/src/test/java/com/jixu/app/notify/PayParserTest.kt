@@ -123,4 +123,35 @@ class PayParserTest {
         val scan = PayParser.scan(listOf("微信支付", "支付成功", "¥15.00"))
         assertEquals("", scan.draft?.merchant)
     }
+
+    // ==================== 转账 / 红包（无障碍读屏的输入） ====================
+
+    @Test
+    fun `转账成功页识别为转账`() {
+        val scan = PayParser.scan(
+            listOf("微信支付", "转账成功", "¥100.00", "转账给张三"),
+        )
+        assertEquals(PayKind.TRANSFER, scan.draft!!.kind)
+        assertEquals(100.0, scan.draft!!.amount, 0.001)
+        assertEquals("张三", scan.draft!!.merchant)
+        assertEquals(false, scan.draft!!.isIncome)
+    }
+
+    @Test
+    fun `别人转给我不算支出`() {
+        val scan = PayParser.scan(listOf("微信支付", "¥66.00", "李四转账给你", "已收款"))
+        assertEquals(true, scan.draft!!.isIncome)
+    }
+
+    @Test
+    fun `红包识别为红包`() {
+        val scan = PayParser.scan(listOf("微信红包", "红包已存入零钱", "¥8.88"))
+        assertEquals(PayKind.RED_PACKET, scan.draft!!.kind)
+    }
+
+    @Test
+    fun `收到红包不算支出`() {
+        val scan = PayParser.scan(listOf("微信红包", "收到王五的红包 ¥9.99"))
+        assertEquals(true, scan.draft!!.isIncome)
+    }
 }

@@ -225,6 +225,7 @@ const DEFAULT_CATEGORY_SEED = [
     { ck: 'shopping', cname: '购物消费', sk: 'daily', sname: '日用百货', sort: 22 },
     { ck: 'shopping', cname: '购物消费', sk: 'beauty', sname: '美妆护肤', sort: 23 },
     { ck: 'shopping', cname: '购物消费', sk: 'luxury', sname: '奢侈品类', sort: 24 },
+    { ck: 'shopping', cname: '购物消费', sk: 'supermarket', sname: '超市', sort: 25 },
     { ck: 'housing', cname: '住房居家', sk: 'rent', sname: '房租/房贷', sort: 30 },
     { ck: 'housing', cname: '住房居家', sk: 'utility', sname: '水电燃气', sort: 31 },
     { ck: 'housing', cname: '住房居家', sk: 'property', sname: '物业费', sort: 32 },

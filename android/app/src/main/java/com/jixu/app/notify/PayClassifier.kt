@@ -48,11 +48,18 @@ object PayClassifier {
         ),
         Rule(listOf("早餐", "包子", "油条", "豆浆", "煎饼", "粥铺"), "food", "breakfast"),
 
-        // —— 综合购物 / 超市生鲜
+        // —— 超市生鲜（比日用百货更具体，先命中）
         Rule(
             listOf(
-                "超市", "生鲜", "菜市场", "菜场", "买菜", "百货", "商场", "购物中心", "广场", "华润", "永辉",
-                "盒马", "大润发", "沃尔玛", "家乐福", "银座", "家家悦", "全家", "罗森", "美宜佳", "便利",
+                "超市", "生鲜", "菜市场", "菜场", "买菜", "华润", "永辉", "盒马", "大润发", "沃尔玛",
+                "家乐福", "银座", "家家悦", "物美", "联华", "钱大妈", "蔬菜", "水果",
+            ),
+            "shopping", "supermarket",
+        ),
+        // —— 综合购物 / 便利店
+        Rule(
+            listOf(
+                "百货", "商场", "购物中心", "广场", "全家", "罗森", "美宜佳", "便利", "7-11", "711",
                 "淘宝", "天猫", "京东", "拼多多", "闲鱼", "唯品会",
             ),
             "shopping", "daily",
@@ -103,10 +110,17 @@ object PayClassifier {
     )
 
     /**
-     * @param merchant 解析出来的商户名（可能是空串）
-     * @param hour     付款时刻（0-23），只用来给「餐饮」猜早/午/晚
+     * @param merchant  解析出来的商户名（可能是空串）
+     * @param hour      付款时刻（0-23），只用来给「餐饮」猜早/午/晚
+     * @param userRules 用户在设置页里自己加的规则，优先级最高
      */
-    fun classify(merchant: String, hour: Int): PayCategory {
+    fun classify(
+        merchant: String,
+        hour: Int,
+        userRules: List<PayRules.Rule> = emptyList(),
+    ): PayCategory {
+        // 用户自己定的规则先说话
+        PayRules.match(userRules, merchant)?.let { return it }
         val m = merchant.lowercase()
         if (m.isNotEmpty()) {
             if (MEAL_WORDS.any { m.contains(it) }) {

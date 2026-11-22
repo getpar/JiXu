@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">计序</string>
+
+    <!-- 无障碍服务说明（系统设置里显示给用户看的那段字，不能夸大能力） -->
+    <string name="accessibility_pay_desc">计序的自动记账用它读取微信、支付宝「支付成功」页面上的金额和商户，帮你记一笔账。只读取这两个应用的结果页文字，不点击、不输入、不上传；支付过程中的输密码、确认页面不会被读取。</string>
 </resources>

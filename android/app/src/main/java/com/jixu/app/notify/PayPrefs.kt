@@ -81,8 +81,13 @@ object PayPrefs {
         writeDedupe(ctx, kept)
     }
 
-    private fun readDedupe(ctx: Context): List<Pair<String, Long>> {
-        val raw = sp(ctx).getString(K_DEDUPE, "") ?: return emptyList()
+    private fun readDedupe(ctx: Context): List<Pair<String, Long>> = readPairs(ctx, K_DEDUPE)
+
+    private fun writeDedupe(ctx: Context, rows: List<Pair<String, Long>>) = writePairs(ctx, K_DEDUPE, rows)
+
+    /** 通用「字符串@时间戳」列表：签名去重和通知去重共用 */
+    private fun readPairs(ctx: Context, key: String): List<Pair<String, Long>> {
+        val raw = sp(ctx).getString(key, "") ?: return emptyList()
         if (raw.isBlank()) return emptyList()
         return raw.split('\n').mapNotNull { line ->
             val i = line.lastIndexOf('@')
@@ -92,9 +97,32 @@ object PayPrefs {
         }
     }
 
-    private fun writeDedupe(ctx: Context, rows: List<Pair<String, Long>>) {
+    private fun writePairs(ctx: Context, key: String, rows: List<Pair<String, Long>>) {
         val s = rows.joinToString("\n") { "${it.first}@${it.second}" }
-        sp(ctx).edit().putString(K_DEDUPE, s).apply()
+        sp(ctx).edit().putString(key, s).apply()
+    }
+
+    // ==================== 通知级去重 ====================
+    //
+    // 系统在「通知使用权」重新绑定 / 服务重启时，会把当前还在通知栏里的通知**重新投递一遍**，
+    // 这些是几十分钟甚至几小时前的老通知，靠 90 秒的同签名窗口拦不住 ——
+    // 会在账本里凭空多一笔。所以按「包名 + id + tag + postTime」给每条通知记个身份证。
+
+    private const val K_SEEN = "seen"
+    private const val MAX_SEEN = 60
+    private const val SEEN_TTL_MS = 24 * 3600_000L
+
+    fun notificationKey(pkg: String, id: Int, tag: String?, postTime: Long): String =
+        "$pkg|$id|${tag ?: "-"}|$postTime"
+
+    fun notificationSeen(ctx: Context, key: String, now: Long = System.currentTimeMillis()): Boolean =
+        readPairs(ctx, K_SEEN).any { (k, ts) -> k == key && now - ts < SEEN_TTL_MS }
+
+    fun markNotification(ctx: Context, key: String, now: Long = System.currentTimeMillis()) {
+        val kept = readPairs(ctx, K_SEEN)
+            .filter { now - it.second < SEEN_TTL_MS }
+            .takeLast(MAX_SEEN - 1) + (key to now)
+        writePairs(ctx, K_SEEN, kept)
     }
 
     // ==================== 调试日志（最近的通知原文） ====================

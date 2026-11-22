@@ -17,6 +17,7 @@ import com.jixu.app.data.PrefsKeys
 import com.jixu.app.ui.nav.JiXuNavHost
 import com.jixu.app.ui.theme.JiXuTheme
 import com.jixu.app.ui.theme.UiStyle
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
@@ -24,11 +25,19 @@ class MainActivity : ComponentActivity() {
     /** 通知点击「进入待办页」（§10）：冷启动读 intent，已在运行走 onNewIntent。 */
     private var openTodos by mutableStateOf(false)
 
+    /** 点「已自动记账」通知：进账单页 */
+    private var openHistory by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openTodos = intent?.getBooleanExtra(EXTRA_OPEN_TODOS, false) == true
+        openHistory = intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true
 
         val container = (application as JiXuApp).container
+
+        // 调试专用：adb 传 --esa debug_delete_ids "id1,id2" 批量软删除账单。
+        // 只用来清掉测试时自动记账产生的假账（release 包里 R8 会把这个分支裁掉）。
+        handleDebugDelete(intent)
 
         // 外观偏好必须在 setContent 之前读出来：否则首帧先按系统值画一遍，
         // 用户选了「始终浅色」而系统是深色时会闪一下。
@@ -72,6 +81,11 @@ class MainActivity : ComponentActivity() {
                         openTodos = false
                         intent?.removeExtra(EXTRA_OPEN_TODOS)
                     },
+                    openHistory = openHistory,
+                    onOpenHistoryHandled = {
+                        openHistory = false
+                        intent?.removeExtra(EXTRA_OPEN_HISTORY)
+                    },
                 )
             }
         }
@@ -98,6 +112,27 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openTodos = intent.getBooleanExtra(EXTRA_OPEN_TODOS, false)
+        openHistory = intent.getBooleanExtra(EXTRA_OPEN_HISTORY, false)
+        handleDebugDelete(intent)
+    }
+
+    /** 调试用批量软删除（冷启动和热启动两条路都要接） */
+    private fun handleDebugDelete(intent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        // adb 的 --esa 传进来是 String[]，代码里传的是 ArrayList，两种都接
+        val args = intent ?: return
+        val ids: List<String> = args.getStringArrayListExtra(EXTRA_DEBUG_DELETE_IDS)
+            ?: args.getStringArrayExtra(EXTRA_DEBUG_DELETE_IDS)?.toList()
+            ?: emptyList()
+        val purgeIds = args.getStringArrayExtra(EXTRA_DEBUG_PURGE_IDS)?.toList().orEmpty()
+        if (ids.isEmpty() && purgeIds.isEmpty()) return
+        val container = (application as JiXuApp).container
+        // --esa debug_purge_ids 则是彻底删除（连回收站里那条也清掉）
+        val purge = purgeIds
+        container.scope.launch {
+            ids.forEach { runCatching { container.repository.deleteRecord(it) } }
+            purge.forEach { runCatching { container.repository.purgeRecord(it) } }
+        }
     }
 
     override fun onResume() {
@@ -108,5 +143,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TODOS = "com.jixu.app.extra.OPEN_TODOS"
+        const val EXTRA_OPEN_HISTORY = "com.jixu.app.extra.OPEN_HISTORY"
+
+        /** 调试：`adb shell am start -n com.jixu.app/.MainActivity --esa debug_delete_ids "id1,id2"` */
+        const val EXTRA_DEBUG_DELETE_IDS = "debug_delete_ids"
+        const val EXTRA_DEBUG_PURGE_IDS = "debug_purge_ids"
     }
 }

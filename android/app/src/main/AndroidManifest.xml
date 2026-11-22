@@ -55,6 +55,35 @@
             </intent-filter>
         </service>
 
+        <!-- 自动记账：读屏兜底（微信支付通知拿不到商户时，读支付成功页） -->
+        <service
+            android:name=".notify.PayAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pay_accessibility" />
+        </service>
+
+        <!-- 自动记账通知上的「撤销」 -->
+        <receiver
+            android:name=".notify.PayUndoReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.jixu.app.action.PAY_UNDO" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 调试：模拟支付成功页，用来验证无障碍读屏（release 里跑不到这条路径） -->
+        <activity
+            android:name=".notify.PayDemoActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

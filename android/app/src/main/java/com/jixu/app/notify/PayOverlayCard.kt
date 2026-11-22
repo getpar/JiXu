@@ -63,7 +63,8 @@ class PayOverlayCard(
 
     /** @return false = 卡片没弹出来（没权限/被系统挡住），调用方应退回静默记账 */
     fun show(): Boolean {
-        active?.dismiss()
+        // 上一张还在倒计时就被顶掉：那笔钱也得记，只是不再更新它的界面
+        active?.supersede()
         active = this
 
         val title = TextView(ctx).apply {
@@ -219,6 +220,21 @@ class PayOverlayCard(
             }
             else -> Unit
         }
+    }
+
+    /**
+     * 被新的一笔顶掉。
+     *
+     * 关键：如果这张卡片还在倒计时（还没入账），直接 dismiss 会把那笔账单默默丢掉 ——
+     * 连续两笔支付间隔不到 1 秒时必然发生，等于吞钱。所以这里立刻补记一笔（只发通知，不再弹卡片）。
+     */
+    private fun supersede() {
+        if (state == State.COUNTING) {
+            handler.removeCallbacksAndMessages(null)
+            state = State.SAVING
+            commit { }
+        }
+        dismiss()
     }
 
     fun dismiss() {

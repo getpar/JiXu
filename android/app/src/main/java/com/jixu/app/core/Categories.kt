@@ -30,6 +30,8 @@ val DEFAULT_CATEGORIES: List<CategoryGroup> = listOf(
     CategoryGroup("shopping", "购物消费", listOf(
         SubCategory("clothing", "服装鞋帽"), SubCategory("digital", "数码产品"), SubCategory("daily", "日用百货"),
         SubCategory("beauty", "美妆护肤"), SubCategory("luxury", "奢侈品"),
+        // 追加在三端末尾（小程序 storage.ts / 桌面 db.ts 同序），老账本里的 key 不受影响
+        SubCategory("supermarket", "超市"),
     )),
     CategoryGroup("housing", "住房居家", listOf(
         SubCategory("rent", "房租/房贷"), SubCategory("utility", "水电燃气"), SubCategory("property", "物业费"),

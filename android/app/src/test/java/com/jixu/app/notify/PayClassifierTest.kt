@@ -9,10 +9,28 @@ class PayClassifierTest {
     private fun cat(merchant: String, hour: Int = 12) = PayClassifier.classify(merchant, hour)
 
     @Test
-    fun `超市生鲜进日用百货`() {
+    fun `超市生鲜进超市小类`() {
         val c = cat("杭州富阳一生二生鲜超市")
         assertEquals("shopping", c.categoryKey)
-        assertEquals("daily", c.subcategoryKey)
+        assertEquals("supermarket", c.subcategoryKey)
+    }
+
+    @Test
+    fun `用户规则优先于内置词表`() {
+        val rules = listOf(PayRules.Rule("全家", "food", "snack"))
+        val c = PayClassifier.classify("全家便利店(万达店)", 12, rules)
+        assertEquals("food", c.categoryKey)
+        assertEquals("snack", c.subcategoryKey)
+    }
+
+    @Test
+    fun `用户规则取关键词最长的`() {
+        val rules = listOf(
+            PayRules.Rule("星巴克", "food", "snack"),
+            PayRules.Rule("星巴克臻选", "food", "party"),
+        )
+        val c = PayClassifier.classify("星巴克臻选烘焙工坊", 12, rules)
+        assertEquals("party", c.subcategoryKey)
     }
 
     @Test

@@ -10,11 +10,15 @@ package com.jixu.app.notify
  *   3. 抓不到金额就返回 null —— 宁可漏记，也不要记错一笔账。
  */
 
+/** 这笔钱是什么形态：普通支付 / 转账 / 红包（分类和提示语不一样）。 */
+enum class PayKind { PAY, TRANSFER, RED_PACKET }
+
 /** 解析出来的支付草稿（还没定分类、还没落库）。 */
 data class PayDraft(
     val amount: Double,
     val merchant: String,
     val isIncome: Boolean,
+    val kind: PayKind = PayKind.PAY,
 )
 
 /** 解析结果：draft 为空时 reason 说明为什么放弃（写进调试日志用）。 */
@@ -68,12 +72,46 @@ object PayParser {
         if (REFUND_WORDS.any { t.contains(it) }) return PayScan(null, "退款通知")
 
         val amount = extractAmount(t) ?: return PayScan(null, "没找到金额")
-        val isIncome = INCOME_WORDS.any { t.contains(it) } && EXPENSE_WORDS.none { t.contains(it) }
-        val merchant = extractMerchant(t)
+        val kind = when {
+            t.contains("红包") -> PayKind.RED_PACKET
+            t.contains("转账") -> PayKind.TRANSFER
+            else -> PayKind.PAY
+        }
+        val isIncome = isIncomeText(t)
+        val merchant = if (kind == PayKind.TRANSFER) {
+            extractPayee(t) ?: extractMerchant(t)
+        } else {
+            extractMerchant(t)
+        }
         return PayScan(
-            draft = PayDraft(amount = amount, merchant = merchant, isIncome = isIncome),
+            draft = PayDraft(amount = amount, merchant = merchant, isIncome = isIncome, kind = kind),
             reason = "ok",
         )
+    }
+
+    /** App 名字本身就带「支付」二字，判收支前先抹掉，否则「微信支付 / 转账给你」会被当成支出。 */
+    private val APP_NAMES = listOf("微信支付", "支付宝支付", "支付宝", "云闪付", "微信")
+
+    private fun stripAppNames(t: String): String {
+        var s = t
+        for (n in APP_NAMES) s = s.replace(n, " ")
+        return s
+    }
+
+    /** 收入判定：既要看到进账词，又完全不能出现支出词。 */
+    private fun isIncomeText(t: String): Boolean {
+        val core = stripAppNames(t)
+        if (EXPENSE_WORDS.any { core.contains(it) }) return false
+        if (INCOME_WORDS.any { core.contains(it) }) return true
+        // 「XXX 转账给你」「收到 XX 的红包」
+        return t.contains("转账给你") || t.contains("收到") && t.contains("红包")
+    }
+
+    /** 转账的收款人/付款人：「转账给张三」「转账-张三」 */
+    private fun extractPayee(t: String): String? {
+        val re = Regex("""转账\s*(?:给|至|-|—|：|:)\s*([^，,。;；、|\n]{1,20})""")
+        re.find(t)?.let { m -> cleanMerchant(m.groupValues[1])?.let { return it } }
+        return null
     }
 
     // ==================== 金额 ====================

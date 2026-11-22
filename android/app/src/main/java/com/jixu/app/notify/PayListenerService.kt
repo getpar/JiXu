@@ -21,6 +21,8 @@ class PayListenerService : NotificationListenerService() {
         val source = PaySource.of(sbn.packageName) ?: return
         // shell 只在 debug 包放行（adb 模拟支付用），release 包不允许外部包冒充支付 App
         if (source == PaySource.SHELL && !BuildConfig.DEBUG) return
+        // 自己发的「已自动记账」通知里也有 ¥金额，绝不能反过来又被自己解析一遍
+        if (source == PaySource.JIXU_SELF) return
 
         val ctx = applicationContext
         val lines = textsOf(sbn.notification)

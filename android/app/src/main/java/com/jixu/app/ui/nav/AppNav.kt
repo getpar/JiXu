@@ -93,6 +93,8 @@ private fun tabIndex(route: String?): Int = tabs.indexOfFirst { it.route == rout
 fun JiXuNavHost(
     openTodos: Boolean = false,
     onOpenTodosHandled: () -> Unit = {},
+    openHistory: Boolean = false,
+    onOpenHistoryHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val colors = JiXuTheme.colors
@@ -105,6 +107,14 @@ fun JiXuNavHost(
         if (openTodos) {
             navController.navigate("todos") { launchSingleTop = true }
             onOpenTodosHandled()
+        }
+    }
+
+    // 点「已自动记账」通知直达账单页（去撤销/改分类）
+    LaunchedEffect(openHistory) {
+        if (openHistory) {
+            navController.navigate("history") { launchSingleTop = true }
+            onOpenHistoryHandled()
         }
     }
 

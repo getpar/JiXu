@@ -29,8 +29,10 @@ import com.jixu.app.core.sanitizeAmountInput
 import com.jixu.app.core.sumAmounts
 import com.jixu.app.data.DueSummary
 import com.jixu.app.data.PrefsKeys
+import com.jixu.app.notify.PayAccessibilityService
 import com.jixu.app.notify.PayNotifier
 import com.jixu.app.notify.PayPrefs
+import com.jixu.app.notify.PayRules
 import com.jixu.app.ui.screens.cloud.CloudSyncDialog
 import com.jixu.app.ui.screens.common.PhotoPreviewDialog
 import com.jixu.app.ui.screens.common.currentMonth
@@ -81,8 +83,9 @@ fun HomeScreen(
     var showCloud by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
     var showAutoBook by remember { mutableStateOf(false) }
-    var autoBook by remember { mutableStateOf(AutoBookState(false, false, false)) }
+    var autoBook by remember { mutableStateOf(AutoBookState(false, false, false, false)) }
     var autoBookLogs by remember { mutableStateOf(emptyList<String>()) }
+    var payRules by remember { mutableStateOf(emptyList<PayRules.Rule>()) }
     var photoPreview by remember { mutableStateOf<String?>(null) }
 
     /** 自动记账三个开关状态都读系统设置，从授权页回来必须重读 */
@@ -91,8 +94,10 @@ fun HomeScreen(
             enabled = PayPrefs.enabled(context),
             access = PayPrefs.notificationAccess(context),
             overlay = PayPrefs.overlayAccess(context),
+            a11y = PayAccessibilityService.isEnabled(context),
         )
         autoBookLogs = PayPrefs.logs(context)
+        payRules = PayRules.load(context)
     }
 
     // 编译期常量：release 包里 R8 直接裁掉整个调试入口
@@ -364,6 +369,7 @@ fun HomeScreen(
         AutoBookDialog(
             state = autoBook,
             logs = autoBookLogs,
+            rules = payRules,
             onToggle = { on ->
                 PayPrefs.setEnabled(context, on)
                 if (on) PayNotifier.ensureChannel(context)
@@ -373,6 +379,15 @@ fun HomeScreen(
                 PayPrefs.clearLogs(context)
                 refreshAutoBook()
             },
+            onSaveRule = { kw, cat, sub ->
+                PayRules.upsert(context, kw, cat, sub)
+                refreshAutoBook()
+            },
+            onRemoveRule = { kw ->
+                PayRules.remove(context, kw)
+                refreshAutoBook()
+            },
+            onOpenA11ySettings = { PayAccessibilityService.openSettings(context) },
             onDismiss = { showAutoBook = false },
         )
     }

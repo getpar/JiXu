@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.jixu.app.AppContainer
 import com.jixu.app.core.formatOwnerId
 import com.jixu.app.notify.PayAutoBook
+import com.jixu.app.notify.PayDemoActivity
 import com.jixu.app.ui.screens.common.BConfirm
 import com.jixu.app.ui.screens.common.BDialog
 import com.jixu.app.ui.screens.common.HLine
@@ -235,6 +236,26 @@ internal fun HomeDebugPanel(container: AppContainer) {
             })
             MiniButton("星巴克 32.00", onClick = {
                 PayAutoBook.simulate(context, "星巴克咖啡", 32.0)
+            })
+        }
+    }
+
+    Panel {
+        MicroLabel("无障碍读屏 · 模拟支付成功页", color = c.amb)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "要先把无障碍服务打开；这一页会被读屏服务读到并自动记账",
+            style = TextStyle(fontFamily = SansFamily, fontSize = 11.sp, color = c.dim),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniButton("打开模拟支付页", onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(context, PayDemoActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             })
         }
     }

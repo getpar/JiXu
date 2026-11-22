@@ -35,7 +35,14 @@ object PayAutoBook {
 
         val app = ctx.applicationContext as? JiXuApp ?: return
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val category = PayClassifier.classify(draft.merchant, hour)
+        val userRules = PayRules.load(ctx)
+        val category = PayRules.match(userRules, draft.merchant)
+            ?: if (draft.kind == PayKind.TRANSFER) {
+                // 转账给个人属于人情往来，默认落「红包礼品」，用户可在规则里改
+                PayCategory("social", "gift")
+            } else {
+                PayClassifier.classify(draft.merchant, hour, userRules)
+            }
 
         val sig = PayPrefs.signature(draft.amount, draft.merchant)
         if (PayPrefs.recentlyCommitted(ctx, sig)) return
@@ -51,6 +58,8 @@ object PayAutoBook {
                 draft = draft,
                 category = category,
                 sourceLabel = source.label,
+                // 红包的金额常要再点开才看得到，多给两秒确认时间（半自动）
+                countdownMs = if (draft.kind == PayKind.RED_PACKET) 3000L else 1200L,
                 commit = { onSaved -> commit(ctx, app, draft, category, cardUi = true, onSaved = onSaved) },
                 undoCommitted = { id ->
                     app.container.scope.launch {
@@ -91,9 +100,12 @@ object PayAutoBook {
             val id = runCatching { app.container.repository.addRecord(toRecord(draft, category)) }.getOrNull()
             if (cardUi) {
                 withContext(Dispatchers.Main) { onSaved(id) }
-            } else if (id != null) {
+            }
+            // 卡片只在屏幕上活 4 秒，走神就看不见 —— 每笔都留一条通知（带撤销），
+            // 这是「到底记没记上」的唯一可靠落点。
+            if (id != null) {
                 withContext(Dispatchers.Main) {
-                    PayNotifier.postSaved(ctx, draft.amount, draft.merchant, category.label)
+                    PayNotifier.postSaved(ctx, id, draft.amount, draft.merchant, category.label)
                 }
             }
             PayPrefs.log(

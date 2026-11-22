@@ -14,6 +14,9 @@ enum class PaySource(val pkg: String, val label: String) {
     /** 调试用：`adb shell cmd notification post` 发出的通知来自 shell，只在 debug 包放行 */
     SHELL("com.android.shell", "调试"),
 
+    /** 调试用：本 App 自己的「模拟支付成功页」，只在 debug 包放行（release 里会被丢掉） */
+    JIXU_SELF("com.jixu.app", "模拟"),
+
     ;
 
     companion object {

@@ -429,6 +429,7 @@ export const DEFAULT_CATEGORIES: CategoryGroup[] = [
   { key: 'shopping', name: '购物消费', subs: [
     { key: 'clothing', name: '服装鞋帽' }, { key: 'digital', name: '数码产品' }, { key: 'daily', name: '日用百货' },
     { key: 'beauty', name: '美妆护肤' }, { key: 'luxury', name: '奢侈品' },
+    { key: 'supermarket', name: '超市' },
   ]},
   { key: 'housing', name: '住房居家', subs: [
     { key: 'rent', name: '房租/房贷' }, { key: 'utility', name: '水电燃气' }, { key: 'property', name: '物业费' },
