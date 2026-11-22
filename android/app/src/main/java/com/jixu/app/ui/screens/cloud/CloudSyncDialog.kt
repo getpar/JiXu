@@ -212,8 +212,8 @@ fun CloudSyncDialog(
                     },
                 )
                 if ((result["ok"] as? JsonPrimitive)?.content != "true") {
-                    val error = (result["error"] as? JsonPrimitive)?.content ?: "生成小程序码失败"
-                    qrStatus = "生成小程序码失败：$error"
+                    val error = (result["error"] as? JsonPrimitive)?.content ?: ""
+                    qrStatus = miniCodeErrorText(error)
                     container.scope.launch { runCatching { container.cloud.delete(docId) } }
                     return@launch
                 }
@@ -719,4 +719,29 @@ private fun writeBitmapToGallery(context: Context, bitmap: Bitmap): Boolean {
     if (!wrote) return false
     MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/png"), null)
     return true
+}
+
+/**
+ * 小程序码失败原因翻译成用户能看懂的话。
+ * 云开发「微信开放接口」的 access_token 失效是最常见的一类：跟手机、App 都无关，
+ * 只能去云开发控制台重新授权小程序 / 同步 AppSecret，用户侧没有可点的修复动作。
+ */
+internal fun miniCodeErrorText(raw: String): String {
+    val text = raw.trim()
+    return when {
+        text.contains("INVALID_WX_ACCESS_TOKEN", true) || text.contains("invalid wx openapi access_token", true) ->
+            "云开发的微信开放接口 access_token 失效，跟手机无关：需要在云开发控制台重新授权小程序（或同步 AppSecret）后才能用。现在请先用下面的 6 位配对码。"
+        text.contains("PERMISSION_DENIED", true) || text.contains("EXCEED_AUTHORITY", true) || text.contains("invalid ip", true) ->
+            "云函数没有生成小程序码的权限：确认 account 云函数的 config.json 声明了 wxacode.getUnlimited 并已重新部署。"
+        text.contains("BAD_TOKEN", true) ->
+            "配对令牌格式不对，请重新点一次生成。"
+        text.contains("not found", true) || text.contains("41030", true) ->
+            "小程序页面还不存在（pages/pair 需要新版本发布后才能扫码打开）。"
+        text.isEmpty() -> "生成小程序码失败，请重试；也可以先用下面的 6 位配对码。"
+        else -> {
+            val cut = text.indexOf("更多错误信息")
+            val brief = (if (cut > 0) text.substring(0, cut) else text).trim().take(160)
+            "生成小程序码失败：$brief。也可以先用下面的 6 位配对码。"
+        }
+    }
 }
