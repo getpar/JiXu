@@ -26,6 +26,7 @@ import com.jixu.app.AppContainer
 import com.jixu.app.core.formatOwnerId
 import com.jixu.app.notify.PayAutoBook
 import com.jixu.app.notify.PayDemoActivity
+import com.jixu.app.notify.PaySource
 import com.jixu.app.ui.screens.common.BConfirm
 import com.jixu.app.ui.screens.common.BDialog
 import com.jixu.app.ui.screens.common.HLine
@@ -236,6 +237,15 @@ internal fun HomeDebugPanel(container: AppContainer) {
             })
             MiniButton("星巴克 32.00", onClick = {
                 PayAutoBook.simulate(context, "星巴克咖啡", 32.0)
+            })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 验备注里的渠道标记：个人收款码没有商户名，账单里应该写「微信扫码 / 支付宝扫码」
+            MiniButton("模拟微信 ¥1.00", onClick = {
+                PayAutoBook.simulate(context, "", 1.0, PaySource.WECHAT)
+            })
+            MiniButton("模拟支付宝 ¥2.00", onClick = {
+                PayAutoBook.simulate(context, "", 2.0, PaySource.ALIPAY)
             })
         }
     }

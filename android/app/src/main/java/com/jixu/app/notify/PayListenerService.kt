@@ -28,8 +28,11 @@ class PayListenerService : NotificationListenerService() {
         val lines = textsOf(sbn.notification)
         if (lines.isEmpty()) return
 
-        // 先记原文：解析规则只能靠真实通知文案来修
-        PayPrefs.log(ctx, source.label, lines.joinToString(" / "))
+        // 原文日志只留「像支付」的：微信聊天消息里也常带数字，全记下来既没用又侵犯隐私
+        val joined = lines.joinToString(" / ")
+        if (looksLikePayment(joined)) {
+            PayPrefs.log(ctx, source.label, joined)
+        }
         try {
             PayAutoBook.handle(ctx, source, lines)
         } catch (t: Throwable) {
@@ -42,6 +45,10 @@ class PayListenerService : NotificationListenerService() {
         PayOverlayCard.dismissActive()
         super.onDestroy()
     }
+
+    /** 值不值得记进调试日志：带支付类字眼或有金额符号。 */
+    private fun looksLikePayment(text: String): Boolean =
+        listOf("¥", "￥", "元", "支付", "付款", "消费", "支出", "扣款", "交易", "转账", "红包").any { text.contains(it) }
 
     /** 标题、正文、大文本、子标题、多行消息全抓出来，宁可多抓不漏抓。 */
     private fun textsOf(n: Notification): List<String> {

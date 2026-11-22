@@ -60,7 +60,9 @@ object PayAutoBook {
                 sourceLabel = source.label,
                 // 红包的金额常要再点开才看得到，多给两秒确认时间（半自动）
                 countdownMs = if (draft.kind == PayKind.RED_PACKET) 3000L else 1200L,
-                commit = { onSaved -> commit(ctx, app, draft, category, cardUi = true, onSaved = onSaved) },
+                commit = { onSaved ->
+                    commit(ctx, app, draft, category, source.label, cardUi = true, onSaved = onSaved)
+                },
                 undoCommitted = { id ->
                     app.container.scope.launch {
                         runCatching { app.container.repository.deleteRecord(id) }
@@ -76,14 +78,17 @@ object PayAutoBook {
             PayPrefs.log(ctx, "降级", "卡片没弹出来，改为静默记账")
         }
 
-        commit(ctx, app, draft, category, cardUi = false, onSaved = {})
+        commit(ctx, app, draft, category, source.label, cardUi = false, onSaved = {})
     }
 
-    /** 调试面板用：不经过通知，直接喂一笔假支付，验证「解析→卡片→入账」整条链路。 */
-    fun simulate(ctx: Context, merchant: String, amount: Double) {
+    /**
+     * 调试面板用：不经过通知，直接喂一笔假支付，验证「解析→卡片→入账」整条链路。
+     * @param source 传 WECHAT / ALIPAY 时备注会写成「微信扫码 / 支付宝扫码」，用来验渠道标记
+     */
+    fun simulate(ctx: Context, merchant: String, amount: Double, source: PaySource = PaySource.SHELL) {
         handle(
             ctx,
-            PaySource.SHELL,
+            source,
             listOf("支付成功", "¥" + String.format(java.util.Locale.ROOT, "%.2f", amount), merchant),
         )
     }
@@ -93,11 +98,14 @@ object PayAutoBook {
         app: JiXuApp,
         draft: PayDraft,
         category: PayCategory,
+        sourceLabel: String,
         cardUi: Boolean,
         onSaved: (String?) -> Unit,
     ) {
         app.container.scope.launch {
-            val id = runCatching { app.container.repository.addRecord(toRecord(draft, category)) }.getOrNull()
+            val id = runCatching {
+                app.container.repository.addRecord(toRecord(draft, category, sourceLabel))
+            }.getOrNull()
             if (cardUi) {
                 withContext(Dispatchers.Main) { onSaved(id) }
             }
@@ -120,14 +128,15 @@ object PayAutoBook {
         }
     }
 
-    private fun toRecord(draft: PayDraft, category: PayCategory) = NewRecord(
+    private fun toRecord(draft: PayDraft, category: PayCategory, sourceLabel: String) = NewRecord(
         type = "expense",
         amount = draft.amount,
         categoryKey = category.categoryKey,
         categoryName = category.categoryName,
         subcategoryKey = category.subcategoryKey,
         subcategoryName = category.subcategoryName,
-        note = draft.merchant,
+        // 备注带渠道：没有商户名时账单里就是「微信扫码 / 支付宝扫码」，看得出钱从哪出去的
+        note = PayNotes.forRecord(draft.merchant, draft.kind, sourceLabel),
         date = localDateStr(),
     )
 
